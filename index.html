@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BG Remover</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* ── Reset & tokens ─────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0d0d0f;
+      --surface:  #151518;
+      --border:   #252529;
+      --accent:   #00e5c3;
+      --accent2:  #ff4ecd;
+      --text:     #f0f0f0;
+      --muted:    #6b6b7a;
+      --radius:   14px;
+      --font-ui:  'Syne', sans-serif;
+      --font-mono:'Space Mono', monospace;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      overflow-x: hidden;
+    }
+
+    /* ── Background grid ─────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 48px 48px;
+      opacity: 0.4;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Layout ──────────────────────────────── */
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 960px;
+      padding: 48px 24px 72px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 52px;
+    }
+
+    .logo-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      color: var(--accent);
+      background: rgba(0,229,195,0.08);
+      border: 1px solid rgba(0,229,195,0.25);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 20px;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      font-size: clamp(2.4rem, 6vw, 4rem);
+      font-weight: 800;
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+    }
+
+    h1 span {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 0.95rem;
+      font-family: var(--font-mono);
+    }
+
+    /* ── Upload zone ─────────────────────────── */
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 48px 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: var(--surface);
+      position: relative;
+    }
+
+    .upload-zone:hover,
+    .upload-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(0,229,195,0.04);
+    }
+
+    .upload-zone input { display: none; }
+
+    .upload-icon {
+      width: 56px; height: 56px;
+      margin: 0 auto 16px;
+      border-radius: 14px;
+      background: rgba(0,229,195,0.1);
+      border: 1px solid rgba(0,229,195,0.2);
+      display: grid;
+      place-items: center;
+    }
+
+    .upload-icon svg { stroke: var(--accent); }
+
+    .upload-label {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .upload-hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 6px;
+      font-family: var(--font-mono);
+    }
+
+    /* ── Preview grid ────────────────────────── */
+    .preview-section {
+      display: none;
+      margin-top: 36px;
+      animation: fadeUp 0.4s ease;
+    }
+
+    .preview-section.visible { display: block; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .preview-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 640px) {
+      .preview-grid { grid-template-columns: 1fr; }
+    }
+
+    .preview-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .preview-card-header {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+    .preview-canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 4/3;
+      object-fit: contain;
+      background: repeating-conic-gradient(#1e1e22 0% 25%, #252529 0% 50%)
+                  0 0 / 16px 16px;
+    }
+
+    .preview-canvas.empty {
+      background: var(--surface);
+    }
+
+    /* ── Controls ─────────────────────────────── */
+    .controls {
+      margin-top: 24px;
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      font-family: var(--font-ui);
+      font-size: 0.9rem;
+      font-weight: 700;
+      padding: 12px 28px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.15s, opacity 0.15s, box-shadow 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #00c49a);
+      color: #000;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: 0 0 24px rgba(0,229,195,0.35);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      border-color: var(--muted);
+    }
+
+    /* ── Status bar ──────────────────────────── */
+    .status-bar {
+      margin-top: 20px;
+      padding: 14px 18px;
+      border-radius: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      display: none;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status-bar.visible { display: flex; }
+    .status-bar.loading { background: rgba(0,229,195,0.08); border: 1px solid rgba(0,229,195,0.2); color: var(--accent); }
+    .status-bar.success { background: rgba(0,229,195,0.08); border: 1px solid rgba(0,229,195,0.2); color: var(--accent); }
+    .status-bar.error   { background: rgba(255,78,205,0.08); border: 1px solid rgba(255,78,205,0.2); color: var(--accent2); }
+
+    /* spinner */
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid transparent;
+      border-top-color: currentColor;
+      border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Server config ────────────────────────── */
+    .server-config {
+      margin-bottom: 28px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .server-config label {
+      font-size: 0.78rem;
+      font-family: var(--font-mono);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .server-input {
+      flex: 1;
+      min-width: 200px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+
+    .server-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .health-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+      transition: background 0.3s;
+    }
+    .health-dot.ok      { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .health-dot.error   { background: var(--accent2); }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+
+  <header>
+    <div class="logo-tag">ML Lab Project</div>
+    <h1>Background<br /><span>Remover</span></h1>
+    <p class="subtitle">DeepLabV3+ · Fine-tuned on Supervisely Person Dataset</p>
+  </header>
+
+  <!-- Server config -->
+  <div class="server-config">
+    <label>API:</label>
+    <input class="server-input" id="serverUrl" value="http://localhost:8000" />
+    <div class="health-dot" id="healthDot" title="Server status"></div>
+    <button class="btn btn-secondary" style="padding:8px 16px;font-size:0.8rem;" onclick="checkHealth()">Ping</button>
+  </div>
+
+  <!-- Drop zone -->
+  <div class="upload-zone" id="dropZone">
+    <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,image/bmp" />
+    <div class="upload-icon">
+      <svg width="24" height="24" fill="none" stroke-width="2" viewBox="0 0 24 24">
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+    </div>
+    <div class="upload-label">Drop image here or click to browse</div>
+    <div class="upload-hint">JPEG · PNG · WEBP · BMP · max 10 MB</div>
+  </div>
+
+  <!-- Status -->
+  <div class="status-bar" id="statusBar">
+    <div class="spinner" id="statusSpinner"></div>
+    <span id="statusText">Processing…</span>
+  </div>
+
+  <!-- Preview + controls -->
+  <div class="preview-section" id="previewSection">
+    <div class="preview-grid">
+      <div class="preview-card">
+        <div class="preview-card-header">
+          <span>Original</span>
+          <div class="dot" style="background:var(--muted)"></div>
+        </div>
+        <img class="preview-canvas" id="originalImg" alt="Original" />
+      </div>
+      <div class="preview-card">
+        <div class="preview-card-header">
+          <span>Background Removed</span>
+          <div class="dot"></div>
+        </div>
+        <img class="preview-canvas empty" id="resultImg" alt="Result" />
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn btn-primary" id="processBtn" onclick="processImage()">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        Remove Background
+      </button>
+      <button class="btn btn-secondary" id="downloadBtn" style="display:none" onclick="downloadResult()">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        Download PNG
+      </button>
+      <button class="btn btn-secondary" onclick="reset()">New Image</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  let selectedFile = null;
+  let resultBlob   = null;
+
+  const dropZone      = document.getElementById('dropZone');
+  const fileInput     = document.getElementById('fileInput');
+  const previewSection= document.getElementById('previewSection');
+  const originalImg   = document.getElementById('originalImg');
+  const resultImg     = document.getElementById('resultImg');
+  const processBtn    = document.getElementById('processBtn');
+  const downloadBtn   = document.getElementById('downloadBtn');
+  const statusBar     = document.getElementById('statusBar');
+  const statusText    = document.getElementById('statusText');
+  const statusSpinner = document.getElementById('statusSpinner');
+  const healthDot     = document.getElementById('healthDot');
+
+  // ── Drop / select ───────────────────────────
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) handleFile(file);
+  });
+  fileInput.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+  function handleFile(file) {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/bmp'];
+    if (!allowed.includes(file.type)) {
+      showStatus('error', 'Unsupported file type. Please upload JPEG, PNG, WEBP, or BMP.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showStatus('error', 'File too large. Max 10 MB.');
+      return;
+    }
+    selectedFile = file;
+    resultBlob   = null;
+    resultImg.src = '';
+    resultImg.classList.add('empty');
+    downloadBtn.style.display = 'none';
+    hideStatus();
+
+    const reader = new FileReader();
+    reader.onload = e => { originalImg.src = e.target.result; };
+    reader.readAsDataURL(file);
+
+    previewSection.classList.add('visible');
+  }
+
+  // ── API call ────────────────────────────────
+  async function processImage() {
+    if (!selectedFile) return;
+    const baseUrl = document.getElementById('serverUrl').value.trim().replace(/\/$/, '');
+
+    processBtn.disabled = true;
+    showStatus('loading', 'Running inference…');
+    resultImg.classList.add('empty');
+    downloadBtn.style.display = 'none';
+
+    try {
+      const form = new FormData();
+      form.append('file', selectedFile);
+
+      const res = await fetch(`${baseUrl}/remove-background`, {
+        method: 'POST',
+        body: form,
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+
+      resultBlob = await res.blob();
+      const url = URL.createObjectURL(resultBlob);
+      resultImg.src = url;
+      resultImg.classList.remove('empty');
+      downloadBtn.style.display = 'inline-flex';
+      showStatus('success', 'Done! Background removed successfully.');
+
+    } catch (err) {
+      showStatus('error', `Error: ${err.message}`);
+    } finally {
+      processBtn.disabled = false;
+    }
+  }
+
+  function downloadResult() {
+    if (!resultBlob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(resultBlob);
+    a.download = (selectedFile?.name?.replace(/\.[^.]+$/, '') || 'result') + '_nobg.png';
+    a.click();
+  }
+
+  function reset() {
+    selectedFile = null;
+    resultBlob   = null;
+    fileInput.value = '';
+    originalImg.src = '';
+    resultImg.src   = '';
+    resultImg.classList.add('empty');
+    downloadBtn.style.display = 'none';
+    previewSection.classList.remove('visible');
+    hideStatus();
+  }
+
+  // ── Status helpers ──────────────────────────
+  function showStatus(type, msg) {
+    statusBar.className = `status-bar visible ${type}`;
+    statusText.textContent = msg;
+    statusSpinner.style.display = type === 'loading' ? 'block' : 'none';
+  }
+  function hideStatus() {
+    statusBar.className = 'status-bar';
+  }
+
+  // ── Health check ────────────────────────────
+  async function checkHealth() {
+    const baseUrl = document.getElementById('serverUrl').value.trim().replace(/\/$/, '');
+    healthDot.className = 'health-dot';
+    try {
+      const res = await fetch(`${baseUrl}/health`, { signal: AbortSignal.timeout(3000) });
+      const data = await res.json();
+      if (data.model_loaded) {
+        healthDot.className = 'health-dot ok';
+      } else {
+        healthDot.className = 'health-dot error';
+      }
+    } catch {
+      healthDot.className = 'health-dot error';
+    }
+  }
+
+  // Auto-ping on load
+  checkHealth();
+</script>
+</body>
+</html>
